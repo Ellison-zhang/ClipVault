@@ -1,0 +1,8 @@
+.build/
+.build-release/
+.build-cli/
+.swiftpm/
+dist/
+.DS_Store
+*.xcuserdata
+*.xcworkspace
