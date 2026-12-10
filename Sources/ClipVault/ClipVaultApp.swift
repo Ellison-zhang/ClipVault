@@ -311,7 +311,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let win = NSWindow(contentViewController: hosting)
             win.title = "ClipVault 偏好设置"
             win.styleMask = [.titled, .closable, .miniaturizable]
-            win.setContentSize(NSSize(width: 560, height: 450))
+            win.setContentSize(NSSize(width: 560, height: 470))
             win.isReleasedWhenClosed = false
             win.center()
             settingsWindow = win

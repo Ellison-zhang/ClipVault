@@ -4,7 +4,35 @@ import Carbon
 import Combine
 import ClipVaultCore
 
+private enum SettingsTab: String, CaseIterable, Identifiable {
+    case general
+    case shortcut
+    case privacy
+    case data
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .general: return "通用"
+        case .shortcut: return "快捷键"
+        case .privacy: return "隐私与过滤"
+        case .data: return "数据与迁移"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .general: return "gearshape"
+        case .shortcut: return "command"
+        case .privacy: return "hand.raised"
+        case .data: return "externaldrive"
+        }
+    }
+}
+
 private final class SettingsLocalState: ObservableObject {
+    @Published var selectedTab: SettingsTab = .general
     @Published var isRecordingShortcut = false
     @Published var manualBundleID = ""
     @Published var showClearConfirm = false
@@ -12,36 +40,59 @@ private final class SettingsLocalState: ObservableObject {
 
 public struct SettingsView: View {
     public let viewModel: ClipVaultViewModel
-    private let localState = SettingsLocalState()
+    @ObservedObject private var localState: SettingsLocalState
 
     public init(viewModel: ClipVaultViewModel) {
         self.viewModel = viewModel
+        self.localState = SettingsLocalState()
     }
 
     public var body: some View {
-        TabView {
-            GeneralSettingsTab(viewModel: viewModel)
-                .tabItem {
-                    Label("通用", systemImage: "gearshape")
+        VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                ForEach(SettingsTab.allCases) { tab in
+                    let isSelected = localState.selectedTab == tab
+                    Button {
+                        localState.selectedTab = tab
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: tab.symbol)
+                                .font(.system(size: 12, weight: .medium))
+                            Text(tab.title)
+                                .font(.system(size: 12.5, weight: isSelected ? .semibold : .regular))
+                        }
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .foregroundStyle(isSelected ? Color.white : Color.primary.opacity(0.82))
+                        .background(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(isSelected ? Color.accentColor : Color.primary.opacity(0.05))
+                        )
+                    }
+                    .buttonStyle(.plain)
                 }
+            }
+            .padding(.top, 14)
+            .padding(.bottom, 12)
 
-            ShortcutSettingsTab(viewModel: viewModel, localState: localState)
-                .tabItem {
-                    Label("快捷键", systemImage: "command")
-                }
+            Divider().opacity(0.45)
 
-            PrivacySettingsTab(viewModel: viewModel, localState: localState)
-                .tabItem {
-                    Label("隐私与过滤", systemImage: "hand.raised")
+            Group {
+                switch localState.selectedTab {
+                case .general:
+                    GeneralSettingsTab(viewModel: viewModel)
+                case .shortcut:
+                    ShortcutSettingsTab(viewModel: viewModel, localState: localState)
+                case .privacy:
+                    PrivacySettingsTab(viewModel: viewModel, localState: localState)
+                case .data:
+                    DataSettingsTab(viewModel: viewModel, localState: localState)
                 }
-
-            DataSettingsTab(viewModel: viewModel, localState: localState)
-                .tabItem {
-                    Label("数据与迁移", systemImage: "externaldrive")
-                }
+            }
+            .padding(18)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .padding(18)
-        .frame(width: 560, height: 450)
+        .frame(width: 560, height: 470)
     }
 }
 
