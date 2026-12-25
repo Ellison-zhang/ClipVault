@@ -29,6 +29,17 @@ public struct PreviewPaneView: View {
                 Spacer()
 
                 Button {
+                    viewModel.paste(item: item, plainTextOnly: false)
+                } label: {
+                    let canDirectPaste = viewModel.settings.directPasteEnabled && viewModel.isAccessibilityTrusted
+                    Label(canDirectPaste ? "粘贴 ↵" : "复制 ↵", systemImage: canDirectPaste ? "doc.on.clipboard" : "doc.on.doc")
+                        .font(.system(size: 11, weight: .semibold))
+                }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.mini)
+                .help("直接粘贴或复制当前选中项 (Enter)")
+
+                Button {
                     viewModel.togglePin(item: item)
                 } label: {
                     Image(systemName: item.isPinned ? "pin.fill" : "pin")

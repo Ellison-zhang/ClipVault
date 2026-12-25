@@ -81,7 +81,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         )
 
         viewModel.onRequestDismiss = { [weak self] in
-            self?.hidePanel()
+            self?.hidePanel(restorePreviousApp: false)
+        }
+        viewModel.onRequestDismissAndRestoreFocus = { [weak self] in
+            self?.hidePanel(restorePreviousApp: true)
         }
         viewModel.onShowHUD = { [weak self] msg, symbol in
             self?.hudController.show(message: msg, symbol: symbol)
@@ -125,7 +128,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let p = FloatingPanel(contentRect: NSRect(x: 0, y: 0, width: 880, height: 560))
         p.contentView = NSHostingView(rootView: SpotlightPanelView(viewModel: viewModel))
         p.onResignKey = { [weak self] in
-            self?.hidePanel()
+            self?.hidePanel(restorePreviousApp: false)
+        }
+        p.onCancel = { [weak self] in
+            self?.hidePanel(restorePreviousApp: true)
         }
         self.panel = p
     }
@@ -190,7 +196,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     private func togglePanel() {
         if panel.isVisible {
-            hidePanel()
+            hidePanel(restorePreviousApp: true)
         } else {
             showPanel()
         }
@@ -203,21 +209,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         panel.showCenteredOnActiveScreen(width: 880, height: 560)
     }
 
-    private func hidePanel() {
+    private func hidePanel(restorePreviousApp: Bool) {
         if panel.isVisible {
             panel.orderOut(nil)
+        }
+        if restorePreviousApp,
+           let target = viewModel.previousTargetApp,
+           !target.isTerminated,
+           target.bundleIdentifier != Bundle.main.bundleIdentifier {
+            NSApp.yieldActivation(to: target)
+            target.activate()
         }
     }
 
     // MARK: - Keyboard Navigation (with IME safety)
 
     private func handlePanelKeyDown(_ event: NSEvent) -> NSEvent? {
-        guard panel.isVisible && panel.isKeyWindow else {
+        guard panel.isVisible && (panel.isKeyWindow || event.window === panel) else {
             return event
         }
 
-        // Respect active IME composition (WeType / SogouInput / Apple Pinyin)
-        if let inputClient = panel.firstResponder as? NSTextInputClient, inputClient.hasMarkedText() {
+        // Respect active IME composition (WeType / SogouInput / Apple Pinyin) only when marked text is non-empty
+        if let inputClient = panel.firstResponder as? NSTextInputClient,
+           inputClient.hasMarkedText(),
+           inputClient.markedRange().length > 0 {
             return event
         }
 
@@ -226,7 +241,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         switch keyCode {
         case kVK_Escape:
-            hidePanel()
+            hidePanel(restorePreviousApp: true)
             return nil
 
         case kVK_DownArrow where mods.isEmpty:
@@ -237,9 +252,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             viewModel.selectPrevious()
             return nil
 
+        case kVK_ANSI_N where mods == .control:
+            viewModel.selectNext()
+            return nil
+
+        case kVK_ANSI_P where mods == .control:
+            viewModel.selectPrevious()
+            return nil
+
         case kVK_Return, kVK_ANSI_KeypadEnter:
             if mods.isEmpty || mods == .shift {
                 viewModel.pasteSelected(plainTextOnly: mods.contains(.shift))
+                return nil
+            }
+            if mods == .command {
+                viewModel.copySelected(plainTextOnly: false)
                 return nil
             }
             return event
@@ -305,7 +332,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // MARK: - Settings Window
 
     private func openSettingsWindow() {
-        hidePanel()
+        hidePanel(restorePreviousApp: false)
         if settingsWindow == nil {
             let hosting = NSHostingController(rootView: SettingsView(viewModel: viewModel))
             let win = NSWindow(contentViewController: hosting)
@@ -381,7 +408,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func menuOpenPanel() {
-        showPanel()
+        DispatchQueue.main.async { [weak self] in
+            self?.showPanel()
+        }
     }
 
     @objc private func menuCopyRecentItem(_ sender: NSMenuItem) {

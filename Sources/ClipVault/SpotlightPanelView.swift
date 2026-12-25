@@ -68,6 +68,9 @@ public struct SpotlightPanelView: View {
                 .textFieldStyle(.plain)
                 .font(.system(size: 16))
                 .focused($isSearchFocused)
+                .onSubmit {
+                    viewModel.pasteSelected(plainTextOnly: NSEvent.modifierFlags.contains(.shift))
+                }
 
             if !viewModel.searchQuery.isEmpty {
                 Button {

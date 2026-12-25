@@ -29,8 +29,8 @@
 
 前往 [**GitHub Releases**](https://github.com/Ellison-zhang/ClipVault/releases/latest) 下载最新安装包：
 
-- **`ClipVault-1.0.0-arm64.dmg`**（推荐）：双击挂载镜像，将 `ClipVault.app` 拖入 `Applications` 文件夹即可。
-- **`ClipVault-1.0.0-arm64.zip`**：解压后将 `ClipVault.app` 移入 `/Applications/`。
+- **`ClipVault-1.0.1-arm64.dmg`**（推荐）：双击挂载镜像，将 `ClipVault.app` 拖入 `Applications` 文件夹即可。
+- **`ClipVault-1.0.1-arm64.zip`**：解压后将 `ClipVault.app` 移入 `/Applications/`。
 
 > **首次打开提示说明（无付费开发者签名）**
 > 本项目采用本地 Ad-hoc 签名发布。如果从浏览器下载后 macOS 提示“无法验证开发者”或“应用已损坏”，在终端执行一次以下命令清除下载隔离标记后即可正常打开：

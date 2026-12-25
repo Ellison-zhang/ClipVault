@@ -4,11 +4,13 @@ import SwiftUI
 
 public final class FloatingPanel: NSPanel {
     public var onResignKey: (() -> Void)?
+    public var onCancel: (() -> Void)?
+    private var suppressResignUntil: Date = .distantPast
 
     public init(contentRect: NSRect) {
         super.init(
             contentRect: contentRect,
-            styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView],
+            styleMask: [.borderless, .fullSizeContentView],
             backing: .buffered,
             defer: false
         )
@@ -27,14 +29,22 @@ public final class FloatingPanel: NSPanel {
     public override var canBecomeKey: Bool { true }
     public override var canBecomeMain: Bool { false }
 
+    public override func cancelOperation(_ sender: Any?) {
+        onCancel?()
+    }
+
     public override func resignKey() {
         super.resignKey()
+        guard Date() >= suppressResignUntil else { return }
         onResignKey?()
     }
 
-    /// Always computes fresh geometry centered on the screen containing the mouse cursor.
-    /// Never relies on persisted window frames (prevents dual-display / zero-width glitches).
+    /// Always computes fresh geometry centered on the screen containing the mouse cursor,
+    /// activates the accessory app so keyboard input (Enter / arrows / Esc) immediately routes here,
+    /// and never relies on persisted window frames.
     public func showCenteredOnActiveScreen(width: CGFloat = 880, height: CGFloat = 560) {
+        suppressResignUntil = Date().addingTimeInterval(0.15)
+
         let mouseLocation = NSEvent.mouseLocation
         let targetScreen = NSScreen.screens.first(where: { NSMouseInRect(mouseLocation, $0.frame, false) })
             ?? NSScreen.main
@@ -50,7 +60,9 @@ public final class FloatingPanel: NSPanel {
             setFrame(frame, display: true)
         }
 
+        NSApp.activate(ignoringOtherApps: true)
         makeKeyAndOrderFront(nil)
+        orderFrontRegardless()
     }
 }
 

@@ -18,6 +18,7 @@ public enum PasteOutcome: Equatable, Sendable {
 }
 
 public final class PasteEngine: @unchecked Sendable {
+    private let pasteboard: NSPasteboard
     private let blobStore: BlobStore
     private let database: ClipDatabase
     private let settingsStore: SettingsStore
@@ -25,12 +26,14 @@ public final class PasteEngine: @unchecked Sendable {
     private weak var hotKeyManager: HotKeyManager?
 
     public init(
+        pasteboard: NSPasteboard = .general,
         blobStore: BlobStore,
         database: ClipDatabase,
         settingsStore: SettingsStore,
         monitor: ClipboardMonitor? = nil,
         hotKeyManager: HotKeyManager? = nil
     ) {
+        self.pasteboard = pasteboard
         self.blobStore = blobStore
         self.database = database
         self.settingsStore = settingsStore
@@ -59,7 +62,7 @@ public final class PasteEngine: @unchecked Sendable {
     }
 
     public func writeToPasteboard(_ item: ClipItem, plainTextOnly: Bool) -> Bool {
-        let pb = NSPasteboard.general
+        let pb = pasteboard
         pb.clearContents()
 
         var wrote = false
@@ -138,46 +141,82 @@ public final class PasteEngine: @unchecked Sendable {
         database.recordUse(id: item.id)
 
         if mode == .copyOnly || mode == .copyPlainTextOnly || !settings.directPasteEnabled {
+            restoreTargetAppFocus(targetApp)
             onComplete(.copiedOnly)
             return
         }
 
         guard Self.isAccessibilityTrusted() else {
+            restoreTargetAppFocus(targetApp)
             onComplete(.copiedOnlyNeedsAccessibility)
             return
         }
 
         // Suppress ClipVault's own hotkey briefly so held Shift+Cmd doesn't re-open panel
-        hotKeyManager?.suppressTemporarily(seconds: 0.30)
+        hotKeyManager?.suppressTemporarily(seconds: 0.35)
 
-        // Restore previous application focus before synthesizing Cmd+V
-        if let app = targetApp, app.bundleIdentifier != Bundle.main.bundleIdentifier {
-            app.activate(options: [])
-        }
-
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
-            let posted = Self.postCommandV()
-            onComplete(posted ? .pastedDirectly : .copiedOnlyNeedsAccessibility)
+        // Restore previous application focus and wait until it actually becomes active before Cmd+V
+        restoreTargetAppFocus(targetApp)
+        waitUntilActive(targetApp, deadline: Date().addingTimeInterval(0.28)) {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
+                Self.postCommandV { posted in
+                    onComplete(posted ? .pastedDirectly : .copiedOnlyNeedsAccessibility)
+                }
+            }
         }
     }
 
-    private static func postCommandV() -> Bool {
-        guard let source = CGEventSource(stateID: .hidSystemState) else {
-            return false
+    private func restoreTargetAppFocus(_ targetApp: NSRunningApplication?) {
+        if let app = targetApp,
+           !app.isTerminated,
+           app.bundleIdentifier != Bundle.main.bundleIdentifier {
+            NSApp.yieldActivation(to: app)
+            app.activate()
+        }
+    }
+
+    private func waitUntilActive(
+        _ targetApp: NSRunningApplication?,
+        deadline: Date,
+        completion: @escaping () -> Void
+    ) {
+        guard let app = targetApp,
+              !app.isTerminated,
+              app.bundleIdentifier != Bundle.main.bundleIdentifier else {
+            completion()
+            return
+        }
+        if app.isActive || Date() >= deadline {
+            completion()
+            return
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.015) { [weak self] in
+            self?.waitUntilActive(app, deadline: deadline, completion: completion)
+        }
+    }
+
+    private static func postCommandV(completion: @escaping (Bool) -> Void) {
+        guard let source = CGEventSource(stateID: .combinedSessionState)
+                ?? CGEventSource(stateID: .hidSystemState) else {
+            completion(false)
+            return
         }
         let vKey = CGKeyCode(kVK_ANSI_V)
         guard let keyDown = CGEvent(keyboardEventSource: source, virtualKey: vKey, keyDown: true),
               let keyUp = CGEvent(keyboardEventSource: source, virtualKey: vKey, keyDown: false)
         else {
-            return false
+            completion(false)
+            return
         }
 
         // Explicitly set only Command flag (strips any lingering Shift key from Shift+Enter)
         keyDown.flags = .maskCommand
         keyUp.flags = .maskCommand
 
-        keyDown.post(tap: .cghidEventTap)
-        keyUp.post(tap: .cghidEventTap)
-        return true
+        keyDown.post(tap: .cgSessionEventTap)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.012) {
+            keyUp.post(tap: .cgSessionEventTap)
+            completion(true)
+        }
     }
 }

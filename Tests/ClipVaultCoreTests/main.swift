@@ -354,6 +354,57 @@ test("ClipboardMonitor normalizes TIFF image data to PNG with pixel dimensions")
     try expectEqual(normalized?.height, 6)
 }
 
+test("PasteEngine writes plain text, rich text, and copyOnly outcome cleanly using isolated pasteboard") {
+    let tmp = try makeTempDir()
+    defer { try? FileManager.default.removeItem(at: tmp) }
+
+    let pbName = NSPasteboard.Name("com.ellison.clipvault.test.pb.\(UUID().uuidString)")
+    let pb = NSPasteboard(name: pbName)
+    defer { pb.releaseGlobally() }
+
+    let suite = "com.ellison.clipvault.test.pe.\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: suite)!
+    defer { defaults.removePersistentDomain(forName: suite) }
+
+    let blobs = try BlobStore(directoryURL: tmp.appendingPathComponent("blobs"))
+    let db = try ClipDatabase(databaseURL: tmp.appendingPathComponent("pe.sqlite"), blobStore: blobs)
+    let settings = SettingsStore(defaults: defaults)
+    let monitor = ClipboardMonitor(pasteboard: pb, database: db, blobStore: blobs, settingsStore: settings)
+    let engine = PasteEngine(pasteboard: pb, blobStore: blobs, database: db, settingsStore: settings, monitor: monitor)
+
+    let rtfData = Data("{\\rtf1 Hello Rich}".utf8)
+    let rtfHash = try blobs.save(rtfData)
+    let item = try db.upsert(ClipItem(
+        contentHash: "pe-rich-1",
+        kind: .text,
+        title: "Hello Rich",
+        plainText: "Hello Rich",
+        richBlobHash: rtfHash,
+        richUTI: "public.rtf",
+        byteSize: 10,
+        charCount: 10
+    ))
+
+    // Rich write includes both plain string and RTF
+    try expect(engine.writeToPasteboard(item, plainTextOnly: false))
+    try expectEqual(pb.string(forType: .string), "Hello Rich")
+    try expectEqual(pb.data(forType: .rtf), rtfData)
+
+    // Plain-text-only write strips RTF
+    try expect(engine.writeToPasteboard(item, plainTextOnly: true))
+    try expectEqual(pb.string(forType: .string), "Hello Rich")
+    try expect(pb.data(forType: .rtf) == nil)
+
+    // Perform copyOnly records use count
+    var receivedOutcome: PasteOutcome?
+    engine.perform(item: item, mode: .copyOnly, targetApp: nil) { outcome in
+        receivedOutcome = outcome
+    }
+    try expectEqual(receivedOutcome, .copiedOnly)
+    let updated = db.fetchItems(filter: .all, query: "", limit: 5).first(where: { $0.id == item.id })
+    try expectEqual(updated?.useCount, 1)
+}
+
 // MARK: - 5. PasteImporter Tests
 
 test("PasteImporter decodes synthetic PasteCore.PasteboardItem NSKeyedArchive") {

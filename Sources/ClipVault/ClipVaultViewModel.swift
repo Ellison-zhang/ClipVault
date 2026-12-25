@@ -38,6 +38,7 @@ public final class ClipVaultViewModel: ObservableObject {
     public let monitor: ClipboardMonitor
 
     public var onRequestDismiss: (() -> Void)?
+    public var onRequestDismissAndRestoreFocus: (() -> Void)?
     public var onShowHUD: ((String, String) -> Void)?
     public var onOpenSettings: (() -> Void)?
     public var previousTargetApp: NSRunningApplication?
@@ -172,7 +173,7 @@ public final class ClipVaultViewModel: ObservableObject {
         pasteEngine.perform(item: item, mode: mode, targetApp: nil) { [weak self] outcome in
             Task { @MainActor in
                 guard let self else { return }
-                self.onRequestDismiss?()
+                self.onRequestDismissAndRestoreFocus?()
                 switch outcome {
                 case .copiedOnly, .pastedDirectly, .copiedOnlyNeedsAccessibility:
                     self.onShowHUD?(plainTextOnly ? "已复制纯文本到剪贴板" : "已复制到剪贴板", "checkmark.circle.fill")
