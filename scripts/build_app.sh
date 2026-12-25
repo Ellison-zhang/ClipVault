@@ -112,9 +112,37 @@ PLIST
 
 plutil -lint "$APP_BUNDLE/Contents/Info.plist"
 
-echo "==> Signing ClipVault.app (ad-hoc)..."
-codesign --force --deep --sign - "$APP_BUNDLE"
+SIGN_IDENTITY="${CLIPVAULT_SIGN_IDENTITY:-}"
+SIGN_MODE="ad-hoc"
+if [[ -z "$SIGN_IDENTITY" ]]; then
+  DEV_ID_HASH="$(security find-identity -v -p codesigning 2>/dev/null | awk '/Developer ID Application:/ {print $2; exit}')"
+  APPLE_DEV_HASH="$(security find-identity -v -p codesigning 2>/dev/null | awk '/Apple Development:/ {print $2; exit}')"
+  if [[ -n "$DEV_ID_HASH" ]]; then
+    SIGN_IDENTITY="$DEV_ID_HASH"
+    SIGN_MODE="Developer ID Application"
+  elif [[ -n "$APPLE_DEV_HASH" ]]; then
+    SIGN_IDENTITY="$APPLE_DEV_HASH"
+    SIGN_MODE="Apple Development"
+  else
+    SIGN_IDENTITY="-"
+    SIGN_MODE="ad-hoc"
+  fi
+else
+  SIGN_MODE="custom ($SIGN_IDENTITY)"
+fi
+
+echo "==> Signing ClipVault.app ($SIGN_MODE)..."
+if [[ "$SIGN_IDENTITY" == "-" ]]; then
+  codesign --force --deep --sign - "$APP_BUNDLE"
+elif [[ "$SIGN_MODE" == "Developer ID Application" ]]; then
+  codesign --force --deep --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP_BUNDLE"
+else
+  codesign --force --deep --options runtime --sign "$SIGN_IDENTITY" "$APP_BUNDLE"
+fi
+
 codesign --verify --deep --strict "$APP_BUNDLE"
+echo "==> Designated Requirement:"
+codesign -dr - "$APP_BUNDLE"
 
 echo "==> Built successfully: $APP_BUNDLE"
 ls -lh "$APP_BUNDLE/Contents/MacOS/ClipVault"

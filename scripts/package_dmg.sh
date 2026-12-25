@@ -55,6 +55,19 @@ hdiutil create \
 echo "==> Verifying DMG integrity..."
 hdiutil verify "$DMG_PATH"
 
+# Optional signing & notarization when Developer ID Application + CLIPVAULT_NOTARY_PROFILE are configured
+DEV_ID_HASH="${CLIPVAULT_SIGN_IDENTITY:-$(security find-identity -v -p codesigning 2>/dev/null | awk '/Developer ID Application:/ {print $2; exit}')}"
+if [[ -n "$DEV_ID_HASH" ]]; then
+  echo "==> Signing DMG with Developer ID Application..."
+  codesign --force --timestamp --sign "$DEV_ID_HASH" "$DMG_PATH"
+  if [[ -n "${CLIPVAULT_NOTARY_PROFILE:-}" ]]; then
+    echo "==> Submitting DMG for Apple notarization (profile: $CLIPVAULT_NOTARY_PROFILE)..."
+    xcrun notarytool submit "$DMG_PATH" --keychain-profile "$CLIPVAULT_NOTARY_PROFILE" --wait
+    xcrun stapler staple "$DMG_PATH"
+    xcrun stapler validate "$DMG_PATH"
+  fi
+fi
+
 echo "==> Creating ZIP archive: $ZIP_PATH..."
 ditto -c -k --sequesterRsrc --keepParent "$APP_BUNDLE" "$ZIP_PATH"
 
